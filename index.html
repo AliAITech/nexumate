@@ -526,22 +526,27 @@ footer{border-top:1px solid var(--line);padding:36px 0 44px;background:var(--sur
         <div class="promise-box"><b>Our published promise</b><span>Complete specifications are quoted within one business day. Incomplete ones get a same-day reply listing exactly what’s missing.</span></div>
         <div class="promise-box" style="border-left-color:#2FBF71"><b>Replacing a competitor’s heater?</b><span>Put the OEM part number in the notes. Coil heaters especially — cross-reference is free and confirmed before you commit.</span></div>
       </div>
-      <form class="quote-form" id="quoteForm">
+      <form class="quote-form" id="quoteForm" action="https://formsubmit.co/mamania@gmail.com" method="POST">
         <h3>Structured Quote Request</h3>
+        <input type="hidden" name="_subject" value="New NexuMate Quote Request">
+        <input type="hidden" name="_template" value="table">
+        <input type="hidden" name="_captcha" value="true">
         <div class="qgrid">
-          <div class="field"><label for="qName">Name *</label><input id="qName" required autocomplete="name" placeholder="Your name"></div>
-          <div class="field"><label for="qCompany">Company</label><input id="qCompany" autocomplete="organization" placeholder="Company"></div>
-          <div class="field"><label for="qEmail">Work email *</label><input id="qEmail" type="email" required autocomplete="email" placeholder="you@company.com"></div>
-          <div class="field"><label for="qQty">Quantity</label><input id="qQty" type="number" min="1" value="1"></div>
-          <div class="field full"><label for="qPn">Configured part number</label><input id="qPn" class="mono" readonly placeholder="Configure above — it fills in automatically"></div>
-          <div class="field full"><label for="qNotes">Application notes / OEM part number to cross-reference</label><textarea id="qNotes" placeholder="e.g. Hot-runner nozzle, replacing OEM #… — machine down, need equivalent confirmed."></textarea></div>
+          <div class="field"><label for="qName">Name *</label><input id="qName" name="name" required autocomplete="name" placeholder="Your name"></div>
+          <div class="field"><label for="qCompany">Company</label><input id="qCompany" name="company" autocomplete="organization" placeholder="Company"></div>
+          <div class="field"><label for="qEmail">Your email *</label><input id="qEmail" name="email" type="email" required autocomplete="email" placeholder="you@company.com"></div>
+          <div class="field"><label for="qQty">Quantity</label><input id="qQty" name="quantity" type="number" min="1" value="1"></div>
+          <div class="field full"><label for="qPn">Configured part number</label><input id="qPn" name="part_number" class="mono" readonly placeholder="Configure above — it fills in automatically"></div>
+          <div class="field full"><label for="qNotes">Application notes / OEM part number to cross-reference</label><textarea id="qNotes" name="notes" placeholder="e.g. Hot-runner nozzle, replacing OEM #… — machine down, need equivalent confirmed."></textarea></div>
         </div>
         <div class="form-actions">
-          <button class="btn btn-orange" id="qEmailBtn" type="button">Email This Request</button>
+          <button class="btn btn-orange" id="qSubmitBtn" type="submit">Submit Quote Request</button>
           <button class="btn btn-ghost" id="qCopyBtn" type="button">Copy Request</button>
         </div>
         <span class="copied" id="qCopied" role="status"></span>
-        <p class="form-note">“Email This Request” opens your mail app with the full structured spec pre-filled — add the recipient and press send there. Or copy the request and paste it into any channel you already use with us.</p>
+        <div id="qSuccess" role="status" aria-live="polite" style="display:none;margin-top:14px;padding:14px 16px;border-radius:8px;background:var(--green-bg);border:1px solid var(--green);color:var(--ink);font-size:14.5px;font-weight:600">Request sent — your complete, priced quotation arrives within one business day.</div>
+        <div id="qError" role="alert" aria-live="polite" style="display:none;margin-top:14px;padding:14px 16px;border-radius:8px;background:#FDECEA;border:1px solid #D64541;color:#7A1F1A;font-size:14.5px;font-weight:600"></div>
+        <p class="form-note">Your request goes directly to NexuMate's engineering team — we'll reply to the email you entered above with your quotation.</p>
       </form>
     </div>
   </div>
@@ -732,16 +737,61 @@ footer{border-top:1px solid var(--line);padding:36px 0 44px;background:var(--sur
     return lines.join("\n");
   }
   document.getElementById("qCopyBtn").addEventListener("click", function(){ copyText(quoteText(), document.getElementById("qCopied")); });
-  document.getElementById("qEmailBtn").addEventListener("click", function(){
-    var name=document.getElementById("qName").value.trim(), email=document.getElementById("qEmail").value.trim();
+  document.getElementById("quoteForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var name=document.getElementById("qName").value.trim();
+    var email=document.getElementById("qEmail").value.trim();
+    var company=document.getElementById("qCompany").value.trim();
+    var qty=document.getElementById("qQty").value;
+    var pn=document.getElementById("qPn").value||"(not configured)";
+    var notes=document.getElementById("qNotes").value.trim();
+    var successEl=document.getElementById("qSuccess");
+    var errorEl=document.getElementById("qError");
+    var submitBtn=document.getElementById("qSubmitBtn");
     var status=document.getElementById("qCopied");
-    if(!name || !email){ status.textContent="Please add your name and work email first."; return; }
-    var subject=encodeURIComponent("Quote request — "+(document.getElementById("qPn").value||"NexuMate heater"));
-    var body=encodeURIComponent(quoteText());
-    var a=document.createElement("a");
-    a.href="mailto:?subject="+subject+"&body="+body;
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    status.textContent="Opening your mail app with the request pre-filled…";
+    successEl.style.display="none";
+    errorEl.style.display="none";
+    status.textContent="";
+    if(!name || !email){ status.textContent="Please add your name and email first."; return; }
+    var emailOk=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    if(!emailOk){ status.textContent="Please enter a valid email address."; return; }
+    var originalText=submitBtn.textContent;
+    submitBtn.disabled=true;
+    submitBtn.textContent="Sending…";
+    var payload={
+      name:name,
+      company:company,
+      email:email,
+      quantity:qty,
+      part_number:pn,
+      configuration:specText(),
+      notes:notes,
+      _subject:"New NexuMate Quote Request",
+      _template:"table",
+      _captcha:"true",
+      _replyto:email
+    };
+    fetch("https://formsubmit.co/ajax/mamania@gmail.com",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify(payload)
+    }).then(function(res){
+      return res.json().catch(function(){ return {}; }).then(function(data){
+        if(!res.ok){ throw new Error(data.message||"Send failed"); }
+        return data;
+      });
+    }).then(function(){
+      successEl.style.display="block";
+      successEl.textContent="Request sent — your complete, priced quotation arrives within one business day.";
+      submitBtn.textContent="Request Sent ✓";
+      setTimeout(function(){ submitBtn.disabled=false; submitBtn.textContent=originalText; },4000);
+      successEl.scrollIntoView({behavior:"smooth", block:"nearest"});
+    }).catch(function(err){
+      errorEl.textContent="Something went wrong sending your request. Please try again, or use Copy Request and email it to us directly.";
+      errorEl.style.display="block";
+      submitBtn.disabled=false;
+      submitBtn.textContent=originalText;
+    });
   });
 
   loadFam("cartridge");
